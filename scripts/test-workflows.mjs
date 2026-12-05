@@ -1104,5 +1104,102 @@ await test("attachment filters enforce scope, archival visibility and valid boun
   ])
     await as(3, () => assert.rejects(rpc("search_attachments", args)));
 });
+await test("clinic assignments and doctor revocations stay within the institution", async () => {
+  const otherOrg = id(9800);
+  await db.query(
+    "insert into institutions (id,name,code) values ($1,'Druga bolnica','OTHER-DOCTOR')",
+    [otherOrg],
+  );
+  await db.query(
+    "insert into user_roles (user_id,institution_id,role) values ($1,$2,'INSTITUTION_ADMIN')",
+    [id(6), org],
+  );
+  await as(5, () => rpc("admin_grant_role", [id(2), "DOCTOR", otherOrg]));
+  const destinationDoctor = await as(5, () =>
+    rpc("register_doctor", [id(2), otherOrg, "Specijalist"]),
+  );
+  const clinic = await as(6, () =>
+    rpc("save_clinic", [org, null, { name: "Prva ambulanta", code: "A1" }]),
+  );
+  const foreignClinic = await as(5, () =>
+    rpc("save_clinic", [
+      otherOrg,
+      null,
+      { name: "Druga ambulanta", code: "A2" },
+    ]),
+  );
+  const assignment = (clinicId, expected) =>
+    rpc("set_doctor_clinic", [otherDoc, clinicId, expected]);
+  await assert.rejects(
+    as(1, () => assignment(clinic, null)),
+    /Forbidden/,
+  );
+  await assert.rejects(
+    as(6, () => assignment(foreignClinic, null)),
+    /Ambulanta nije dostupna/,
+  );
+  await as(6, () => assignment(clinic, null));
+  await as(6, () =>
+    rpc("save_doctor_identity", [otherDoc, { display_name: "dr. Drugi" }]),
+  );
+  const profile = async (doctorId) =>
+    (
+      await db.query("select active,clinic_id from doctors where id=$1", [
+        doctorId,
+      ])
+    ).rows[0];
+  assert.deepEqual(await profile(otherDoc), {
+    active: true,
+    clinic_id: clinic,
+  });
+  await as(6, () => assignment(null, clinic));
+  assert.deepEqual(await profile(otherDoc), { active: true, clinic_id: null });
+  await as(6, () => assignment(clinic, null));
+
+  const revoke = (institution) =>
+    rpc("revoke_institution_doctor", [id(2), institution]);
+  await assert.rejects(
+    as(6, () => revoke(otherOrg)),
+    /Forbidden/,
+  );
+  const preservedBookings = async () =>
+    (
+      await db.query(
+        "select b.id,b.status from hospital_bookings b join hospital_slots s on s.id=b.slot_id where s.service_id=$1 order by b.id",
+        [service],
+      )
+    ).rows;
+  const before = await preservedBookings();
+  assert.ok(before.length > 0);
+  await as(6, () => revoke(org));
+  await as(6, () => revoke(org));
+  assert.deepEqual(await profile(otherDoc), { active: false, clinic_id: null });
+  assert.deepEqual(await profile(destinationDoctor), {
+    active: true,
+    clinic_id: null,
+  });
+  assert.deepEqual(await preservedBookings(), before);
+  const { rows } = await db.query(
+    "select active from hospital_services where id=$1",
+    [service],
+  );
+  assert.equal(rows[0].active, false);
+  const destinationRole = await as(2, () =>
+    db.query(
+      "select private.has_role('DOCTOR',$1) as source, private.has_role('DOCTOR',$2) as destination",
+      [org, otherOrg],
+    ),
+  );
+  assert.deepEqual(destinationRole.rows[0], {
+    source: false,
+    destination: true,
+  });
+  await as(5, () => rpc("admin_grant_role", [id(2), "DOCTOR", org]));
+  assert.equal(
+    await as(6, () => rpc("register_doctor", [id(2), org, "Specijalist"])),
+    otherDoc,
+  );
+  assert.deepEqual(await profile(otherDoc), { active: true, clinic_id: null });
+});
 console.log(`${passed} new workflow checks passed.`);
 await db.close();

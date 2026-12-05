@@ -10,7 +10,7 @@ import { readableError } from "../../utils/format";
 import type { AdminConfiguration, ExcuseTemplate } from "../../types/admin";
 
 type Edit = {
-  kind: "clinic" | "doctor" | "reason" | "diagnosis";
+  kind: "clinic" | "assignment" | "doctor" | "reason" | "diagnosis";
   id: string | null;
 };
 export function AdministrationPage({
@@ -41,7 +41,16 @@ export function AdministrationPage({
             data: { ...fields, active: fields.active === "true" },
           }),
         );
-      else if (edit.kind === "doctor")
+      else if (edit.kind === "assignment") {
+        if (!doctor) return;
+        unwrap(
+          await db().rpc("set_doctor_clinic", {
+            doctor_id: doctor.id,
+            clinic_id: fields.clinic_id || null,
+            expected_clinic_id: doctor.clinic_id,
+          }),
+        );
+      } else if (edit.kind === "doctor")
         unwrap(
           await db().rpc("save_doctor_identity", {
             doctor_id: edit.id!,
@@ -144,6 +153,12 @@ export function AdministrationPage({
                           {c.phone} · {c.email} ·{" "}
                           {c.active ? "Aktivna" : "Neaktivna"}
                         </small>
+                        <p>
+                          {data.doctors
+                            .filter((d) => d.active && d.clinic_id === c.id)
+                            .map((d) => d.display_name)
+                            .join(", ") || "Nema dodijeljenih liječnika"}
+                        </p>
                       </div>
                       <button
                         className="secondary"
@@ -169,7 +184,7 @@ export function AdministrationPage({
                   Privatni ključ ostaje u bazi podataka.
                 </p>
                 {data.doctors
-                  .filter((d) => d.institution_id === institution)
+                  .filter((d) => d.institution_id === institution && d.active)
                   .map((d) => (
                     <div className="admin-row" key={d.id}>
                       <div>
@@ -181,12 +196,22 @@ export function AdministrationPage({
                         </p>
                         <code>{d.signer_fingerprint}</code>
                       </div>
-                      <button
-                        className="secondary"
-                        onClick={() => open("doctor", d.id)}
-                      >
-                        Uredi liječnika
-                      </button>
+                      <div className="row-actions">
+                        <button
+                          className="secondary"
+                          onClick={() => open("assignment", d.id)}
+                        >
+                          {d.clinic_id
+                            ? "Promijeni ili ukloni ambulantu"
+                            : "Dodijeli ambulantu"}
+                        </button>
+                        <button
+                          className="secondary"
+                          onClick={() => open("doctor", d.id)}
+                        >
+                          Uredi liječnika
+                        </button>
+                      </div>
                     </div>
                   ))}
               </section>
@@ -269,7 +294,9 @@ export function AdministrationPage({
               ? "Podaci ambulante"
               : edit.kind === "doctor"
                 ? "Podaci liječnika"
-                : "Stavka šifrarnika"
+                : edit.kind === "assignment"
+                  ? "Dodjela ambulanti"
+                  : "Stavka šifrarnika"
           }
           busy={busy}
           onClose={() => setEdit(null)}
@@ -333,7 +360,6 @@ export function AdministrationPage({
                     name="doctor_code"
                     label="Šifra liječnika"
                     defaultValue={doctor?.doctor_code}
-                    required
                     maxLength={40}
                   />
                   <Field
@@ -342,6 +368,10 @@ export function AdministrationPage({
                     defaultValue={doctor?.specialty}
                     maxLength={200}
                   />
+                </>
+              ) : edit.kind === "assignment" ? (
+                <>
+                  <p className="field-full">{doctor?.display_name}</p>
                   <Field
                     name="clinic_id"
                     label="Ambulanta"
@@ -350,10 +380,12 @@ export function AdministrationPage({
                     <option value="">Bez zadane ambulante</option>
                     {data?.clinics
                       .filter(
-                        (c) => c.institution_id === institution && c.active,
+                        (c) =>
+                          c.institution_id === doctor?.institution_id &&
+                          (c.active || c.id === doctor?.clinic_id),
                       )
                       .map((c) => (
-                        <option key={c.id} value={c.id}>
+                        <option key={c.id} value={c.id} disabled={!c.active}>
                           {c.name}
                         </option>
                       ))}
@@ -383,7 +415,7 @@ export function AdministrationPage({
                   )}
                 </>
               )}
-              {edit.kind !== "doctor" && (
+              {edit.kind !== "doctor" && edit.kind !== "assignment" && (
                 <Field
                   name="active"
                   label="Status"

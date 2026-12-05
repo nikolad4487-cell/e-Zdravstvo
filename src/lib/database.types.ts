@@ -780,6 +780,18 @@ export type Database = {
         };
         Returns: undefined;
       };
+      revoke_institution_doctor: {
+        Args: { target_user: string; target_institution: string };
+        Returns: undefined;
+      };
+      set_doctor_clinic: {
+        Args: {
+          doctor_id: string;
+          clinic_id: string | null;
+          expected_clinic_id: string | null;
+        };
+        Returns: undefined;
+      };
       revoke_role: { Args: { assignment_id: string }; Returns: undefined };
       create_institution: {
         Args: {

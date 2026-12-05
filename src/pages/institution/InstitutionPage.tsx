@@ -13,13 +13,16 @@ export function InstitutionPage() {
   const resource = useResource(getInstitutions, "institutions");
   const [selected, setSelected] = useState<{
     id: string;
-    kind: "edit" | "department" | "doctor" | "new";
+    kind: "edit" | "department" | "doctor" | "revokeDoctor" | "new";
     user?: string;
   } | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [success, setSuccess] = useState("");
   const institution = resource.data?.find((i) => i.id === selected?.id);
+  const selectedStaff = institution?.staff.find(
+    (s) => s.user_id === selected?.user,
+  );
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!selected) return;
@@ -50,6 +53,13 @@ export function InstitutionPage() {
             code: data.code,
           }),
         );
+      else if (selected.kind === "revokeDoctor")
+        unwrap(
+          await db().rpc("revoke_institution_doctor", {
+            target_institution: selected.id,
+            target_user: selected.user!,
+          }),
+        );
       else
         unwrap(
           await db().rpc("register_doctor", {
@@ -59,7 +69,11 @@ export function InstitutionPage() {
           }),
         );
       setSelected(null);
-      setSuccess("Promjene su spremljene.");
+      setSuccess(
+        selected.kind === "revokeDoctor"
+          ? "Liječnička uloga u ustanovi je opozvana."
+          : "Promjene su spremljene.",
+      );
       resource.refresh();
     } catch (e) {
       setError(readableError(e));
@@ -171,7 +185,22 @@ export function InstitutionPage() {
                             });
                           }}
                         >
-                          Uredi specijalnost
+                          Uredi liječnički profil
+                        </button>
+                      )}
+                      {s.roles?.includes("DOCTOR") && (
+                        <button
+                          className="secondary"
+                          onClick={() => {
+                            setError("");
+                            setSelected({
+                              id: i.id,
+                              kind: "revokeDoctor",
+                              user: s.user_id,
+                            });
+                          }}
+                        >
+                          Opozovi liječničku ulogu
                         </button>
                       )}
                     </td>
@@ -191,7 +220,9 @@ export function InstitutionPage() {
                 ? "Uredi ustanovu"
                 : selected.kind === "doctor"
                   ? "Liječnički profil"
-                  : "Novi odjel"
+                  : selected.kind === "revokeDoctor"
+                    ? "Opoziv liječničke uloge"
+                    : "Novi odjel"
           }
           onClose={() => setSelected(null)}
           busy={busy}
@@ -205,6 +236,13 @@ export function InstitutionPage() {
                   defaultValue="Obiteljska medicina"
                   required
                 />
+              ) : selected.kind === "revokeDoctor" ? (
+                <p className="field-full">
+                  Opozvati liječničku ulogu za korisnika{" "}
+                  {selectedStaff?.first_name} {selectedStaff?.last_name} u
+                  ustanovi {institution?.name}? Pripadajuće bolničke usluge bit
+                  će pauzirane. Potvrđene narudžbe ostaju evidentirane.
+                </p>
               ) : (
                 <>
                   <Field
@@ -261,7 +299,11 @@ export function InstitutionPage() {
             {error && <ErrorMessage>{error}</ErrorMessage>}
             <div className="modal-actions">
               <button className="primary" disabled={busy}>
-                {busy ? "Spremanje…" : "Spremi"}
+                {busy
+                  ? "Spremanje…"
+                  : selected.kind === "revokeDoctor"
+                    ? "Potvrdi opoziv"
+                    : "Spremi"}
               </button>
             </div>
           </form>
