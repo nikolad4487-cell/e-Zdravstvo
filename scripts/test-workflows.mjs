@@ -1156,6 +1156,19 @@ await test("clinic assignments and doctor revocations stay within the institutio
   assert.deepEqual(await profile(otherDoc), { active: true, clinic_id: null });
   await as(6, () => assignment(clinic, null));
 
+  assert.equal(
+    await as(2, () => rpc("doctor_workspace")),
+    "Izmišljena ustanova (Prva ambulanta)",
+  );
+  await as(5, () =>
+    rpc("set_doctor_clinic", [destinationDoctor, foreignClinic, null]),
+  );
+  assert.equal(
+    await as(2, () => rpc("doctor_workspace")),
+    "Druga bolnica (Druga ambulanta)",
+  );
+  assert.equal(await as(3, () => rpc("doctor_workspace")), null);
+
   const revoke = (institution) =>
     rpc("revoke_institution_doctor", [id(2), institution]);
   await assert.rejects(
@@ -1176,8 +1189,12 @@ await test("clinic assignments and doctor revocations stay within the institutio
   assert.deepEqual(await profile(otherDoc), { active: false, clinic_id: null });
   assert.deepEqual(await profile(destinationDoctor), {
     active: true,
-    clinic_id: null,
+    clinic_id: foreignClinic,
   });
+  assert.equal(
+    await as(2, () => rpc("doctor_workspace")),
+    "Druga bolnica (Druga ambulanta)",
+  );
   assert.deepEqual(await preservedBookings(), before);
   const { rows } = await db.query(
     "select active from hospital_services where id=$1",
@@ -1200,6 +1217,68 @@ await test("clinic assignments and doctor revocations stay within the institutio
     otherDoc,
   );
   assert.deepEqual(await profile(otherDoc), { active: true, clinic_id: null });
+});
+await test("SkoleHR imports are scoped, atomic and idempotent", async () => {
+  await db.query(
+    "update doctors set specialty='Školska medicina' where id=$1",
+    [doc],
+  );
+  const roster = [
+    {
+      id: id(9850),
+      first_name: "Testni",
+      last_name: "Učenik",
+      birth_date: "2014-06-25",
+    },
+  ];
+  const runImport = (actor, students = roster) =>
+    rpc("import_skolehr_students", [id(actor), org, doc, students]);
+  await assert.rejects(
+    as(5, () => runImport(5)),
+    /permission denied/,
+  );
+  const asService = async (fn) => {
+    await db.exec("set role service_role");
+    try {
+      return await fn();
+    } finally {
+      await db.exec("reset role; reset request.jwt.claim.sub");
+    }
+  };
+  await assert.rejects(
+    asService(() => runImport(3)),
+    /Forbidden/,
+  );
+  await assert.rejects(
+    asService(() => runImport(5, [...roster, ...roster])),
+    /naveden više puta/,
+  );
+  assert.equal(
+    (
+      await db.query(
+        "select count(*)::int as count from private.skolehr_patient_links",
+      )
+    ).rows[0].count,
+    0,
+  );
+  assert.deepEqual(await asService(() => runImport(5)), {
+    created: 1,
+    linked: 1,
+  });
+  assert.deepEqual(await asService(() => runImport(5)), {
+    created: 0,
+    linked: 0,
+  });
+  const result = await db.query(
+    "select pd.is_primary,pd.doctor_id from private.skolehr_patient_links l join patient_doctors pd using (patient_id) where l.source_id=$1",
+    [roster[0].id],
+  );
+  assert.deepEqual(result.rows, [{ is_primary: false, doctor_id: doc }]);
+  assert.deepEqual(await as(3, () => rpc("skolehr_import_doctors", [org])), []);
+  assert.equal(
+    (await as(5, () => rpc("skolehr_import_doctors", [org])))[0].id,
+    doc,
+  );
 });
 console.log(`${passed} new workflow checks passed.`);
 await db.close();

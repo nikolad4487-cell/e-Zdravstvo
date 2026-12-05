@@ -73,3 +73,7 @@ verify_jwt = false
 import_map = "./functions/notifications-dispatch/deno.json"
 # This scheduled worker validates NOTIFICATIONS_JOB_TOKEN explicitly.
 verify_jwt = false
+
+[functions.skolehr-roster]
+# Auth getUser validates JWTs before checking the destination institution and doctor.
+verify_jwt = false

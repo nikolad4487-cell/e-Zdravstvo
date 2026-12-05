@@ -1,3 +1,4 @@
+import { SkolehrImport } from "../../components/medical/SkolehrImport";
 import { GuardianManagement } from "../../components/medical/GuardianManagement";
 import { useEffect, useState } from "react";
 import { z } from "zod";
@@ -38,6 +39,8 @@ type Action = {
   primary: boolean;
 };
 export function CareTeamsPage() {
+  const [importOpen, setImportOpen] = useState(false);
+  const [importStatus, setImportStatus] = useState("");
   const [search, setSearch] = useState(""),
     [term, setTerm] = useState(""),
     [page, setPage] = useState(0),
@@ -72,7 +75,27 @@ export function CareTeamsPage() {
             ovdje nije dostupan.
           </p>
         </div>
+        <button className="primary" onClick={() => setImportOpen(true)}>
+          Prenesi učenike iz e-Dnevnika
+        </button>
       </div>
+      {importStatus && (
+        <p className="success-toast" role="status">
+          {importStatus}
+        </p>
+      )}
+      {importOpen && (
+        <SkolehrImport
+          onClose={() => setImportOpen(false)}
+          onImported={({ created, linked }) => {
+            setImportOpen(false);
+            setImportStatus(
+              `Otvoreni kartoni: ${created}. Nove dodjele liječniku: ${linked}.`,
+            );
+            resource.refresh();
+          }}
+        />
+      )}
       <label className="field">
         <span>Pretraži evidenciju pacijenata</span>
         <input

@@ -61,6 +61,10 @@ export async function getChart(id: string) {
     unwrap(await db().rpc("get_patient_chart", { patient_id: id })),
   );
 }
+export async function getDoctorWorkspace() {
+  return unwrap(await db().rpc("doctor_workspace", {}));
+}
+
 export async function getContext() {
   return clinicalContextSchema.parse(
     unwrap(await db().rpc("clinical_context", {})),

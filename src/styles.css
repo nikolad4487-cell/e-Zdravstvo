@@ -711,8 +711,10 @@ button {
 }
 .workspace-current > span {
   flex: 1;
+  overflow-wrap: anywhere;
 }
 .workspace-current svg {
+  flex-shrink: 0;
   color: #6b9099;
 }
 .sidebar nav {

@@ -784,6 +784,7 @@ export type Database = {
         Args: { target_user: string; target_institution: string };
         Returns: undefined;
       };
+      doctor_workspace: { Args: Record<string, never>; Returns: string | null };
       set_doctor_clinic: {
         Args: {
           doctor_id: string;

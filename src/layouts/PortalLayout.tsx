@@ -14,6 +14,8 @@ import {
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { Brand } from "../components/ui/Brand";
 import { Disclaimer, ErrorMessage } from "../components/ui/Feedback";
+import { useResource } from "../hooks/useResource";
+import { getDoctorWorkspace } from "../services/clinical";
 import { useAuth } from "../hooks/useAuth";
 import { portals, roleLabels } from "../lib/roles";
 import { GlobalSearch } from "../components/medical/GlobalSearch";
@@ -31,6 +33,16 @@ export function PortalLayout() {
         i,
   );
   const active = available.find((p) => location.pathname.startsWith(p.path));
+  const doctorWorkspaceUser =
+    active?.path === "/ordinacija" && auth.session?.user.id;
+  const doctorWorkspace = useResource(
+    () => (doctorWorkspaceUser ? getDoctorWorkspace() : Promise.resolve(null)),
+    String(doctorWorkspaceUser || ""),
+  );
+  const workspaceTitle =
+    (doctorWorkspaceUser && doctorWorkspace.data) ||
+    active?.title ||
+    "e-Zdravstvo";
   async function logout() {
     setBusy(true);
     try {
@@ -70,7 +82,7 @@ export function PortalLayout() {
           <div className="workspace-label">RADNI PROSTOR</div>
           <div className="workspace-current">
             <Building2 size={19} />
-            <span>{active?.title ?? "e-Zdravstvo"}</span>
+            <span>{workspaceTitle}</span>
             <ChevronDown size={15} />
           </div>
           <nav>
