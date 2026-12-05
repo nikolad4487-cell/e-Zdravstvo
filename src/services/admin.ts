@@ -43,6 +43,51 @@ export async function getAdminConfiguration() {
     unwrap(await db().rpc("admin_configuration", {})),
   );
 }
+export async function assignDoctorClinic(
+  doctorId: string,
+  clinicId: string | null,
+  expectedClinicId: string | null,
+) {
+  const result = await db().rpc("set_doctor_clinic", {
+    doctor_id: doctorId,
+    clinic_id: clinicId,
+    expected_clinic_id: expectedClinicId,
+  });
+  if (result.error?.code !== "PGRST202") {
+    if (
+      result.error?.message ===
+        "Liječnik mora imati aktivnu ulogu u ustanovi." ||
+      result.error?.message === "Ambulanta nije dostupna u ovoj ustanovi."
+    ) {
+      throw new Error(result.error.message);
+    }
+    unwrap(result);
+    return;
+  }
+
+  // Older databases expose clinic assignment through the doctor identity RPC.
+  const current = (await getAdminConfiguration()).doctors.find(
+    (doctor) => doctor.id === doctorId,
+  );
+  if (!current?.active)
+    throw new Error("Aktivan liječnički profil više nije dostupan.");
+  if (current.clinic_id === clinicId) return;
+  if (current.clinic_id !== expectedClinicId)
+    throw new Error("Dodjela ambulanti je promijenjena. Osvježite popis.");
+
+  const legacy = await db().rpc("save_doctor_identity", {
+    doctor_id: doctorId,
+    data: {
+      display_name: current.display_name,
+      doctor_code: current.doctor_code,
+      specialty: current.specialty,
+      clinic_id: clinicId,
+    },
+  });
+  if (legacy.error?.message === "Clinic not available")
+    throw new Error("Ambulanta nije dostupna u ovoj ustanovi.");
+  unwrap(legacy);
+}
 export async function getAdminUsers(search: string, page: number) {
   return adminUsersSchema.parse(
     unwrap(

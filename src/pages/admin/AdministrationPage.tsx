@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useResource } from "../../hooks/useResource";
-import { getAdminConfiguration } from "../../services/admin";
+import {
+  assignDoctorClinic,
+  getAdminConfiguration,
+} from "../../services/admin";
 import { getInstitutions, unwrap } from "../../services/clinical";
 import { db } from "../../lib/supabase";
 import { Field, values } from "../../components/ui/Fields";
@@ -73,12 +76,10 @@ export function AdministrationPage({
         );
       } else if (edit.kind === "assignment") {
         if (!doctor) return;
-        unwrap(
-          await db().rpc("set_doctor_clinic", {
-            doctor_id: doctor.id,
-            clinic_id: fields.clinic_id || null,
-            expected_clinic_id: doctor.clinic_id,
-          }),
+        await assignDoctorClinic(
+          doctor.id,
+          fields.clinic_id || null,
+          doctor.clinic_id,
         );
       } else if (edit.kind === "doctor")
         unwrap(
