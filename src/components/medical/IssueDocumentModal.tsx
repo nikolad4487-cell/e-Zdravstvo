@@ -1,3 +1,5 @@
+import { LaboratoryReferralTests } from "./LaboratoryReferralTests";
+import type { MedicalCode } from "../../services/medicalCodes";
 import { MedicationPicker } from "./MedicationPicker";
 import type { PrescriptionMedication } from "../../services/medicalCodes";
 import { DiagnosisPicker } from "./DiagnosisPicker";
@@ -27,11 +29,13 @@ export const referralTypes: Record<string, string> = {
 };
 export function IssueDocumentModal({
   kind,
+  laboratoryReferral = false,
   chart,
   onClose,
   onSaved,
 }: {
   kind: DocumentKind;
+  laboratoryReferral?: boolean;
   chart: PatientChart;
   onClose: () => void;
   onSaved: () => void;
@@ -40,6 +44,7 @@ export function IssueDocumentModal({
     Record<number, PrescriptionMedication | undefined>
   >({});
   const [selectedDiagnosis, setSelectedDiagnosis] = useState("");
+  const [laboratoryTests, setLaboratoryTests] = useState<MedicalCode[]>([]);
   const context = useResource(getContext, "issue-context");
   const excuse = useResource(
     async () =>
@@ -65,7 +70,14 @@ export function IssueDocumentModal({
     e.preventDefault();
     setError("");
     const data = values(e.currentTarget);
-    if (kind === "REFERRAL")
+    if (laboratoryReferral) {
+      if (!laboratoryTests.length) {
+        setError("Odaberite barem jednu laboratorijsku pretragu.");
+        return;
+      }
+      data.referral_type = "LABORATORY";
+      data.specialty = "Laboratorij";
+    } else if (kind === "REFERRAL")
       data.referral_type = referralCategories[data.referral_code];
     const summary = [
       `${chart.patient.first_name} ${chart.patient.last_name}`,
@@ -117,16 +129,27 @@ export function IssueDocumentModal({
         );
       } else
         summary.push(
-          "Vrsta uputnice: " + data.referral_code,
+          laboratoryReferral
+            ? "Laboratorijska uputnica"
+            : "Vrsta uputnice: " + data.referral_code,
           referralTypes[data.referral_type],
           data.specialty,
+          ...laboratoryTests.map((test) => test.code + " · " + test.name),
           data.reason,
           data.priority === "URGENT"
             ? "Prioritet: hitno"
             : "Prioritet: redovno",
           data.notes,
         );
-      setDraft({ data, summary });
+      setDraft({
+        data: laboratoryReferral
+          ? {
+              ...data,
+              laboratory_test_codes: laboratoryTests.map((test) => test.code),
+            }
+          : data,
+        summary,
+      });
     }
   }
   async function confirm() {
@@ -144,7 +167,10 @@ export function IssueDocumentModal({
   }
   return (
     <Modal
-      title={kindLabels[kind] + " · izdavanje"}
+      title={
+        (laboratoryReferral ? "Laboratorijska uputnica" : kindLabels[kind]) +
+        " · izdavanje"
+      }
       onClose={onClose}
       busy={busy}
       wide
@@ -257,29 +283,38 @@ export function IssueDocumentModal({
         )}
         {kind === "REFERRAL" && (
           <div className="form-grid spaced">
-            <ReferenceCodeField
-              list="2.2.5"
-              name="referral_code"
-              label="Vrsta uputnice (CEZIH)"
-              required
-              defaultValue="A1"
-            />
-            <ReferenceCodeField
-              list="2.2.42"
-              name="examination_code"
-              label="Vrsta pregleda (SKZZ)"
-            />
-            <ReferenceCodeField
-              list="2.2.39"
-              name="visit_code"
-              label="Pregled (PZZ)"
-            />
-            <Field
-              name="specialty"
-              label="Specijalnost / odredište"
-              required
-              maxLength={200}
-            />
+            {laboratoryReferral ? (
+              <LaboratoryReferralTests
+                selected={laboratoryTests}
+                onChange={setLaboratoryTests}
+              />
+            ) : (
+              <>
+                <ReferenceCodeField
+                  list="2.2.5"
+                  name="referral_code"
+                  label="Vrsta uputnice (CEZIH)"
+                  required
+                  defaultValue="A1"
+                />
+                <ReferenceCodeField
+                  list="2.2.42"
+                  name="examination_code"
+                  label="Vrsta pregleda (SKZZ)"
+                />
+                <ReferenceCodeField
+                  list="2.2.39"
+                  name="visit_code"
+                  label="Pregled (PZZ)"
+                />
+                <Field
+                  name="specialty"
+                  label="Specijalnost / odredište"
+                  required
+                  maxLength={200}
+                />
+              </>
+            )}
             <DiagnosisPicker
               name="diagnosis_id"
               label="Dijagnoza"

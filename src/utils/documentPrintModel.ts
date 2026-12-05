@@ -14,12 +14,13 @@ export function referralPrintModel(d: ClinicalDocument): DocumentEmailDetails {
     }).format(new Date(value));
   return {
     kind: "REFERRAL",
-    title: "Uputnica",
+    title: t.laboratory_tests?.length ? "Laboratorijska uputnica" : "Uputnica",
     number: d.number,
     issuedAt: d.issued_at,
     layoutVersion: 4,
     layout: {
       status: documentStatusLabels[d.status] ?? d.status,
+      referralTests: t.laboratory_tests,
       referralCode: t.referral_code,
       referralCodeName: t.referral_code_name,
       examinationCode: t.examination_code,

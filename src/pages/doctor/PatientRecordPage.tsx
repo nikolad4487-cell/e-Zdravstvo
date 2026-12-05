@@ -32,7 +32,9 @@ import type { DocumentKind } from "../../types/documents";
 import { age, dateLabel } from "../../utils/format";
 export function PatientRecordPage() {
   const [editingPatient, setEditingPatient] = useState(false);
-  const [issue, setIssue] = useState<DocumentKind | null>(null),
+  const [issue, setIssue] = useState<
+      DocumentKind | "LABORATORY_REFERRAL" | null
+    >(null),
     [priorityBooking, setPriorityBooking] = useState(false),
     [documentVersion, setDocumentVersion] = useState(0);
   const { id = "" } = useParams();
@@ -226,6 +228,12 @@ export function PatientRecordPage() {
           </button>
           <button
             className="secondary"
+            onClick={() => setIssue("LABORATORY_REFERRAL")}
+          >
+            Nova laboratorijska uputnica
+          </button>
+          <button
+            className="secondary"
             onClick={() => setIssue("SCHOOL_EXCUSE")}
           >
             Nova ispričnica
@@ -365,7 +373,8 @@ export function PatientRecordPage() {
       )}
       {issue && (
         <IssueDocumentModal
-          kind={issue}
+          kind={issue === "LABORATORY_REFERRAL" ? "REFERRAL" : issue}
+          laboratoryReferral={issue === "LABORATORY_REFERRAL"}
           chart={chart.data}
           onClose={() => setIssue(null)}
           onSaved={() => {

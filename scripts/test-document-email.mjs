@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import {
+  medicalCatalogData,
+  listImportSql,
+  codesImportSql,
+} from "./lib/medical-catalog-import.mjs";
 import { workflowFixture } from "./lib/workflow-fixture.mjs";
 const { db, id, org, patient, as, rpc } = await workflowFixture();
 let passed = 0;
@@ -459,6 +464,68 @@ await test("failure to wake the worker never rolls back issuance and leaves the 
     ).rows[0].status,
     "PENDING",
   );
+});
+await test("laboratory referrals sign and queue ordered catalog tests", async () => {
+  const catalog = (await medicalCatalogData()).lists.find(
+    (list) => list.id === "2.2.30",
+  );
+  await db.exec(listImportSql([catalog]));
+  await db.exec(
+    codesImportSql(
+      catalog.entries.map((entry) => ({ ...entry, list_id: catalog.id })),
+    ),
+  );
+  const { rows: tests } = await db.query(
+    "select code,name from medical_codes where list_id='2.2.30' order by code desc limit 2",
+  );
+  assert.equal(tests.length, 2);
+  const codes = tests.map((test) => test.code);
+  const data = {
+    referral_type: "LABORATORY",
+    specialty: "Ignored client value",
+    laboratory_test_codes: codes,
+    reason: "Testni razlog",
+    priority: "REGULAR",
+    expires_on: future,
+  };
+  const issue = (changes, request) =>
+    as(1, () =>
+      rpc("issue_document", [
+        patient,
+        "REFERRAL",
+        { ...data, ...changes },
+        id(request),
+      ]),
+    );
+  await assert.rejects(
+    issue({ laboratory_test_codes: [] }, 4020),
+    /at least one/,
+  );
+  await assert.rejects(
+    issue({ laboratory_test_codes: [codes[0], codes[0]] }, 4021),
+    /valid and unique/,
+  );
+  await assert.rejects(
+    issue({ laboratory_test_codes: ["INVALID-CODE"] }, 4022),
+    /valid and unique/,
+  );
+  await assert.rejects(
+    issue({ referral_type: "SPECIALIST" }, 4023),
+    /require a laboratory referral/,
+  );
+  const documentId = await issue({}, 4024);
+  assert.equal(await issue({}, 4024), documentId);
+  const {
+    rows: [document],
+  } = await db.query(
+    "select d.payload, r.referral_type, e.payload as email from documents d join referrals r on r.document_id=d.id join private.document_email_outbox e on e.document_id=d.id where d.id=$1",
+    [documentId],
+  );
+  assert.equal(document.referral_type, "LABORATORY");
+  assert.equal(document.payload.details.specialty, "Laboratorij");
+  assert.deepEqual(document.payload.details.laboratory_tests, tests);
+  assert.deepEqual(document.email.layout.referralTests, tests);
+  assert.equal(document.email.title, "Laboratorijska uputnica");
 });
 await db.close();
 console.log(`${passed} document email checks passed.`);

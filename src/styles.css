@@ -1445,6 +1445,17 @@ dd {
   min-height: 100px;
   resize: vertical;
 }
+.laboratory-referral-options {
+  display: grid;
+  gap: 8px;
+  max-height: 15rem;
+  overflow-y: auto;
+}
+.laboratory-referral-options label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
 .modal-actions {
   display: flex;
   align-items: center;

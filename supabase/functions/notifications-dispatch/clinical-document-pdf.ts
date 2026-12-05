@@ -198,9 +198,12 @@ export async function clinicalDocumentPdf(
       12,
       1,
     );
+    const tests = d.layout?.referralTests ?? [];
     const [type, ...specialty] = take("Vrsta / specijalnost").split(" / ");
     text(
-      specialty.join(" / ") || d.title,
+      tests.length
+        ? "Laboratorijska uputnica"
+        : specialty.join(" / ") || d.title,
       12,
       black,
       left,
@@ -226,13 +229,17 @@ export async function clinicalDocumentPdf(
       "Propisao",
       [facility, prescriber, ...address].filter(Boolean).join("\n"),
     );
-    field("Upućuje se specijalistu", specialty.join(" / "));
-    band("Postupci");
+    field(
+      tests.length ? "Odredište" : "Upućuje se specijalistu",
+      specialty.join(" / "),
+    );
+    band(tests.length ? "Laboratorijske pretrage" : "Postupci");
+    for (const test of tests) field(test.code, test.name);
     if (d.layout?.examinationCode)
       field(d.layout.examinationCode, d.layout.examinationName ?? "");
     if (d.layout?.visitCode)
       field(d.layout.visitCode, d.layout.visitName ?? "");
-    if (!d.layout?.examinationCode && !d.layout?.visitCode)
+    if (!tests.length && !d.layout?.examinationCode && !d.layout?.visitCode)
       field("-", referralTypeLabels[type] ?? type);
     field("Razlog upućivanja", take("Razlog upućivanja"));
     band("Dijagnoze");

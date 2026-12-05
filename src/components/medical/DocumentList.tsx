@@ -344,7 +344,10 @@ export function DocumentList({
                   <div>
                     <h3>
                       <FileCheck2 size={17} className="inline-icon" />{" "}
-                      {kindLabels[d.kind]}
+                      {d.kind === "REFERRAL" &&
+                      d.payload.details.laboratory_tests?.length
+                        ? "Laboratorijska uputnica"
+                        : kindLabels[d.kind]}
                     </h3>
                     <p className="document-number">{d.number}</p>
                   </div>

@@ -10,6 +10,7 @@ export function ReferralDocumentContent({
   const p = d.payload,
     t = p.details,
     type = referralTypeLabels[t.referral_type ?? ""] ?? t.referral_type;
+  const tests = t.laboratory_tests ?? [];
   const row = (label: string, text?: string | null) => (
     <div className="referral-sheet-row">
       <dt>{label}</dt>
@@ -27,7 +28,9 @@ export function ReferralDocumentContent({
       <p className="referral-sheet-date">
         Uputnica propisana {dateLabel(d.issued_at)}
       </p>
-      <h3>{t.specialty || "Uputnica"}</h3>
+      <h3>
+        {tests.length ? "Laboratorijska uputnica" : t.specialty || "Uputnica"}
+      </h3>
       <h4 className="referral-sheet-details">Detalji uputnice</h4>
       <dl>
         {row(
@@ -37,13 +40,25 @@ export function ReferralDocumentContent({
             : type,
         )}
         {row("Propisao", p.institution + "\n" + p.doctor)}
-        {row("Upućuje se specijalistu", t.specialty)}
+        {row(
+          tests.length ? "Odredište" : "Upućuje se specijalistu",
+          t.specialty,
+        )}
       </dl>
-      {band("Postupci")}
+      {band(tests.length ? "Laboratorijske pretrage" : "Postupci")}
       <dl>
         {t.examination_code && row(t.examination_code, t.examination_name)}
         {t.visit_code && row(t.visit_code, t.visit_name)}
-        {!t.examination_code && !t.visit_code && row("-", type)}
+        {tests.map((test) => (
+          <div className="referral-sheet-row" key={test.code}>
+            <dt>{test.code}</dt>
+            <dd>{test.name}</dd>
+          </div>
+        ))}
+        {!tests.length &&
+          !t.examination_code &&
+          !t.visit_code &&
+          row("-", type)}
         {row("Razlog upućivanja", t.reason)}
       </dl>
       {band("Dijagnoze")}

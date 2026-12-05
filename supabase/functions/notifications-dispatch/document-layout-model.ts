@@ -63,6 +63,7 @@ export interface SchoolPrintDocument {
   };
 }
 export interface DocumentPrintLayout {
+  referralTests?: { code: string; name: string }[];
   referralCode?: string;
   referralCodeName?: string;
   examinationCode?: string;

@@ -12,13 +12,19 @@ const chart = {
   },
   encounters: [],
 } as PatientChart;
+const laboratoryReferral = new URLSearchParams(location.search).has(
+  "laboratory",
+);
 createRoot(document.getElementById("root")!).render(
   <IssueDocumentModal
-    kind="PRESCRIPTION"
+    kind={laboratoryReferral ? "REFERRAL" : "PRESCRIPTION"}
+    laboratoryReferral={laboratoryReferral}
     chart={chart}
     onClose={() => {}}
     onSaved={() => {
-      document.getElementById("root")!.textContent = "Recept izdan";
+      document.getElementById("root")!.textContent = laboratoryReferral
+        ? "Uputnica izdana"
+        : "Recept izdan";
     }}
   />,
 );

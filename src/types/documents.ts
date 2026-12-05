@@ -62,6 +62,9 @@ const detailsSchema = z.object({
   diagnosis_code: z.string().nullable().optional(),
   items: z.array(itemSchema).optional(),
   referral_type: z.string().optional(),
+  laboratory_tests: z
+    .array(z.object({ code: z.string(), name: z.string() }))
+    .optional(),
   referral_code: z.string().optional(),
   referral_code_name: z.string().optional(),
   examination_code: z.string().optional(),

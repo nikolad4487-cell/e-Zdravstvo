@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { PDFDocument } from "pdf-lib";
+import { describe, expect, it, vi } from "vitest";
+import { PDFDocument, PDFPage } from "pdf-lib";
 import {
   documentPdf,
   type DocumentEmailDetails,
@@ -191,4 +191,32 @@ describe("shared clinical print layouts", () => {
     expect(p.getPageCount()).toBeGreaterThan(3);
     expect(p.getCreationDate()?.toISOString()).toBe(date.replace("Z", ".000Z"));
   });
+});
+
+it("prints the selected laboratory codes and names on the referral PDF", async () => {
+  const drawText = vi.spyOn(PDFPage.prototype, "drawText");
+  try {
+    await documentPdf({
+      ...base,
+      layoutVersion: 4,
+      layout: {
+        referralTests: [
+          { code: "A101", name: "Krvna slika" },
+          { code: "A102", name: "Glukoza" },
+        ],
+      },
+    });
+    const text = drawText.mock.calls.map(([value]) => value);
+    expect(text).toEqual(
+      expect.arrayContaining([
+        "Laboratorijska uputnica",
+        "A101",
+        "Krvna slika",
+        "A102",
+        "Glukoza",
+      ]),
+    );
+  } finally {
+    drawText.mockRestore();
+  }
 });
