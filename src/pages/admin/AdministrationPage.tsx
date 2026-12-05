@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useResource } from "../../hooks/useResource";
 import { getAdminConfiguration } from "../../services/admin";
-import { unwrap } from "../../services/clinical";
+import { getInstitutions, unwrap } from "../../services/clinical";
 import { db } from "../../lib/supabase";
 import { Field, values } from "../../components/ui/Fields";
 import { Modal } from "../../components/ui/Modal";
@@ -10,7 +10,8 @@ import { readableError } from "../../utils/format";
 import type { AdminConfiguration, ExcuseTemplate } from "../../types/admin";
 
 type Edit = {
-  kind: "clinic" | "assignment" | "doctor" | "reason" | "diagnosis";
+  kind:
+    "clinic" | "register" | "assignment" | "doctor" | "reason" | "diagnosis";
   id: string | null;
 };
 export function AdministrationPage({
@@ -24,8 +25,28 @@ export function AdministrationPage({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [success, setSuccess] = useState("");
+  const staff = useResource(
+    () => (mode === "clinics" ? getInstitutions() : Promise.resolve([])),
+    mode,
+  );
   const data = resource.data,
     institution = org || data?.institutions[0]?.id || "";
+  const doctors =
+    data?.doctors.filter(
+      (doctor) => doctor.institution_id === institution && doctor.active,
+    ) ?? [];
+  const unregisteredDoctors =
+    staff.data
+      ?.find((org) => org.id === institution)
+      ?.staff.filter(
+        (member) =>
+          member.active &&
+          member.roles?.includes("DOCTOR") &&
+          !doctors.some((doctor) => doctor.user_id === member.user_id),
+      ) ?? [];
+  const registration = unregisteredDoctors.find(
+    (member) => member.user_id === edit?.id,
+  );
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!edit) return;
@@ -41,7 +62,16 @@ export function AdministrationPage({
             data: { ...fields, active: fields.active === "true" },
           }),
         );
-      else if (edit.kind === "assignment") {
+      else if (edit.kind === "register") {
+        if (!registration) return;
+        unwrap(
+          await db().rpc("register_doctor", {
+            target_user: registration.user_id,
+            institution_id: institution,
+            specialty: fields.specialty,
+          }),
+        );
+      } else if (edit.kind === "assignment") {
         if (!doctor) return;
         unwrap(
           await db().rpc("set_doctor_clinic", {
@@ -183,37 +213,68 @@ export function AdministrationPage({
                   Svaki liječnik ima vlastitu trajnu oznaku internog potpisa.
                   Privatni ključ ostaje u bazi podataka.
                 </p>
-                {data.doctors
-                  .filter((d) => d.institution_id === institution && d.active)
-                  .map((d) => (
-                    <div className="admin-row" key={d.id}>
-                      <div>
-                        <strong>{d.display_name}</strong>
-                        <p>
-                          Šifra liječnika: {d.doctor_code || "Nije unesena"} ·{" "}
-                          {data.clinics.find((c) => c.id === d.clinic_id)
-                            ?.name || "Ambulanta nije odabrana"}
-                        </p>
-                        <code>{d.signer_fingerprint}</code>
-                      </div>
-                      <div className="row-actions">
-                        <button
-                          className="secondary"
-                          onClick={() => open("assignment", d.id)}
-                        >
-                          {d.clinic_id
-                            ? "Promijeni ili ukloni ambulantu"
-                            : "Dodijeli ambulantu"}
-                        </button>
-                        <button
-                          className="secondary"
-                          onClick={() => open("doctor", d.id)}
-                        >
-                          Uredi liječnika
-                        </button>
-                      </div>
+                {staff.error && <ErrorMessage>{staff.error}</ErrorMessage>}
+                {staff.loading && (
+                  <p role="status">Učitavanje liječnika ustanove…</p>
+                )}
+                {!staff.loading &&
+                  !staff.error &&
+                  !doctors.length &&
+                  !unregisteredDoctors.length && (
+                    <p>
+                      Ustanova nema djelatnika s aktivnom ulogom liječnika.
+                      Administrator sustava može dodijeliti ulogu u odjeljku
+                      Korisnici i ovlasti.
+                    </p>
+                  )}
+                {unregisteredDoctors.map((member) => (
+                  <div className="admin-row" key={member.user_id}>
+                    <div>
+                      <strong>
+                        {member.first_name} {member.last_name}
+                      </strong>
+                      <p>
+                        Liječnički profil potrebno je aktivirati za dodjelu
+                        ambulanti.
+                      </p>
                     </div>
-                  ))}
+                    <button
+                      className="secondary"
+                      onClick={() => open("register", member.user_id)}
+                    >
+                      Aktiviraj liječnički profil
+                    </button>
+                  </div>
+                ))}
+                {doctors.map((d) => (
+                  <div className="admin-row" key={d.id}>
+                    <div>
+                      <strong>{d.display_name}</strong>
+                      <p>
+                        Šifra liječnika: {d.doctor_code || "Nije unesena"} ·{" "}
+                        {data.clinics.find((c) => c.id === d.clinic_id)?.name ||
+                          "Ambulanta nije odabrana"}
+                      </p>
+                      <code>{d.signer_fingerprint}</code>
+                    </div>
+                    <div className="row-actions">
+                      <button
+                        className="secondary"
+                        onClick={() => open("assignment", d.id)}
+                      >
+                        {d.clinic_id
+                          ? "Promijeni ili ukloni ambulantu"
+                          : "Dodijeli ambulantu"}
+                      </button>
+                      <button
+                        className="secondary"
+                        onClick={() => open("doctor", d.id)}
+                      >
+                        Uredi liječnika
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </section>
             </>
           )}
@@ -296,7 +357,9 @@ export function AdministrationPage({
                 ? "Podaci liječnika"
                 : edit.kind === "assignment"
                   ? "Dodjela ambulanti"
-                  : "Stavka šifrarnika"
+                  : edit.kind === "register"
+                    ? "Aktiviraj liječnički profil"
+                    : "Stavka šifrarnika"
           }
           busy={busy}
           onClose={() => setEdit(null)}
@@ -369,6 +432,18 @@ export function AdministrationPage({
                     maxLength={200}
                   />
                 </>
+              ) : edit.kind === "register" ? (
+                <>
+                  <p className="field-full">
+                    {registration?.first_name} {registration?.last_name}
+                  </p>
+                  <Field
+                    name="specialty"
+                    label="Specijalnost"
+                    required
+                    maxLength={200}
+                  />
+                </>
               ) : edit.kind === "assignment" ? (
                 <>
                   <p className="field-full">{doctor?.display_name}</p>
@@ -415,18 +490,22 @@ export function AdministrationPage({
                   )}
                 </>
               )}
-              {edit.kind !== "doctor" && edit.kind !== "assignment" && (
-                <Field
-                  name="active"
-                  label="Status"
-                  defaultValue={
-                    (clinic?.active ?? entry?.active ?? true) ? "true" : "false"
-                  }
-                >
-                  <option value="true">Aktivno</option>
-                  <option value="false">Neaktivno</option>
-                </Field>
-              )}
+              {edit.kind !== "doctor" &&
+                edit.kind !== "assignment" &&
+                edit.kind !== "register" && (
+                  <Field
+                    name="active"
+                    label="Status"
+                    defaultValue={
+                      (clinic?.active ?? entry?.active ?? true)
+                        ? "true"
+                        : "false"
+                    }
+                  >
+                    <option value="true">Aktivno</option>
+                    <option value="false">Neaktivno</option>
+                  </Field>
+                )}
             </div>
             {error && <ErrorMessage>{error}</ErrorMessage>}
             <div className="modal-actions">
